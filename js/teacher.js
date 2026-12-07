@@ -95,18 +95,18 @@ function vTBooks(){
 
 const T_FILTERS = [['all', '전체'], ['noreport', '보고서 안 낸 학생'], ['noreturn', '책 안 낸 학생']];
 
-/* 보고서 칸 — 상태 + 아직 안 냈으면 「종이 받음」 (걷는 자리에서 누르기)
-   「종이 받음」만 눌러 둔 칸은 채워진 단추로 보이고, 다시 누르면 취소됩니다. 내용이 있는 제출은 「제출 취소」(PC) */
-function docCell(key, num, rec, due){
+/* 보고서 칸 — 낸 칸은 늦었든 아니든 초록 단추 하나 (2026-12-07 「늦게 제출이 헷갈린다」)
+   종이만 받았으면 「종이 받음 ✓」, 내용이 있으면 「제출 완료 ✓」. 누르면 취소합니다.
+   아직 안 냈으면 「종이 받음」 (걷는 자리에서 누르기) */
+function docCell(key, num, rec){
   const at = `data-k="${key}" data-n="${num}"`;
-  if(rec?.submittedAt && rec.source === 'paper' && !docHas(key, rec.data))
-    return `<button class="btn sm" data-act="paper-undo" ${at} title="누르면 취소">종이 받음 ✓</button>`
-      + (key === 'inquiry' && rec.presented ? '<span class="tag done">발표</span>' : '');
-  const tag = rec ? stTag(statusOf(rec, due), rec) : (key === 'report' ? `<span class="m-hide">${stTag(statusOf(null), null)}</span>` : '');
   const pres = key === 'inquiry' && rec?.presented ? '<span class="tag done">발표</span>' : '';
-  const got = rec?.submittedAt ? '' : `<button class="btn ghost sm" data-act="paper-got" data-k="${key}" data-n="${num}">종이 받음</button>`;
-  const undo = rec?.submittedAt ? `<button class="btn ghost sm m-hide" data-act="paper-undo" ${at}>제출 취소</button>` : '';
-  return tag + pres + got + undo;
+  if(rec?.submittedAt){
+    const label = rec.source === 'paper' && !docHas(key, rec.data) ? '종이 받음' : '제출 완료';
+    return `<button class="btn sm" data-act="paper-undo" ${at} title="누르면 취소">${label} ✓</button>` + pres;
+  }
+  const draft = rec?.updatedAt ? '<span class="tag draft m-hide">작성 중</span>' : '';
+  return draft + `<button class="btn ghost sm" data-act="paper-got" ${at}>종이 받음</button>`;
 }
 
 function vTClass(){
@@ -118,8 +118,6 @@ function vTClass(){
     : S.tfilter === 'noreturn' ? retNeeded(rental[num]) && !rental[num]?.returned : true);
   const rows = show.map(num => {
     const b = books[num], sh = sheets[num], wk = weeklies[num] || {}, rp = reports[num], iq = inquiries[num], r = rental[num] || {};
-    const wks = stTag(statusOf(wk[WK], sc[WK]), wk[WK]);
-    const edited = sh?.source === 'paper' && sh.ocr && sheetDiff(sh.ocr, sh.data);
     // 활동지에 적은 책이 9월에 고른 책과 다르면 알려 줍니다 (띄어쓰기·괄호는 무시)
     const norm = s => String(s || '').replace(/[\s()（）:·,.]/g, '').toLowerCase();
     const other = sh?.data?.title && b && !norm(b.title).includes(norm(sh.data.title)) && !norm(sh.data.title).includes(norm(b.title))
@@ -128,10 +126,8 @@ function vTClass(){
     return `<tr data-act="stu" data-n="${num}">
       <td class="c m-hide">${num}</td><td class="nm"><span class="m-only num">${num.slice(-2)}</span>${esc(roster[num].name)}${S.pw[S.cls]?.[num] ? '<div><span class="tag none">비번 요청</span></div>' : ''}${b?.title ? `<div class="bkm">${esc(b.title)}</div>` : ''}</td>
       <td class="bk m-hide">${b ? `${esc(b.title)}${b.fixed ? ' <span class="tag paper">고침</span>' : ''}<div class="au">${esc(b.author)}</div>${other}` : (sh?.data?.title ? `${esc(sh.data.title)}<div class="au">활동지에 적은 책</div>` : '<span class="muted">—</span>')}</td>
-      <td class="m-hide">${stTag(statusOf(sh, sc.sheetDue), sh)}${edited ? `<span class="tag edit">${sh.updatedBy === 'student' ? '학생이 고침' : '고침'}</span>` : ''}</td>
-      <td class="wks m-hide">${wks}</td>
-      <td>${docCell('report', num, rp, sc.essayDue)}</td>
-      <td>${docCell('inquiry', num, iq, sc.essayDue)}</td>
+      <td>${docCell('report', num, rp)}</td>
+      <td>${docCell('inquiry', num, iq)}</td>
       <td class="ctr">${retBox(num, r)}</td>
       <td class="tm m-hide">${kTime(last)}</td></tr>`;
   }).join('');
@@ -139,12 +135,12 @@ function vTClass(){
   const fl = T_FILTERS.find(f => f[0] === S.tfilter)[1];
   return topbar() + `<main class="wrap wide">${clsTabs()}${viewTabs()}${pwBanner()}${schedEditor(sc)}${shareBox()}
     <div class="head"><h1>${CLS_LABEL(S.cls)}반 <span class="muted">${ids.length}명</span></h1>
-      <div class="sum"><span class="m-hide">활동지 <b>${n('sheets')}</b>/${ids.length}</span><span class="m-hide">주간 기록 <b>${ids.filter(x => weeklies[x]?.[WK]?.submittedAt).length}</b>/${ids.length}</span><span>보고서 <b>${n('reports')}</b>/${ids.length}</span>
+      <div class="sum"><span>보고서 <b>${n('reports')}</b>/${ids.length}</span>
       <span>탐구 <b>${n('inquiries')}</b></span><span id="retcnt">${retCount()}</span>
       <button class="btn ghost m-hide" data-act="print-list">인쇄</button><button class="btn ghost m-hide" data-act="export">엑셀로 내려받기</button></div></div>
     <nav class="tabs sub">${T_FILTERS.map(([k, l]) => `<button class="${S.tfilter === k ? 'on' : ''}" data-act="tfilter" data-v="${k}">${l}</button>`).join('')}</nav>
-    <div class="tbl st"><table class="list st"><tr><th class="m-hide">학번</th><th>이름</th><th class="m-hide">책</th><th class="m-hide">활동지 (1주차)</th><th class="m-hide">주간 독서 기록</th><th>최종 보고서</th><th>탐구 보고서</th><th>반납</th><th class="m-hide">마지막 저장</th></tr>
-      ${rows || `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;height:auto">해당하는 학생이 없습니다.</td></tr>`}</table></div>
+    <div class="tbl st"><table class="list st"><tr><th class="m-hide">학번</th><th>이름</th><th class="m-hide">책</th><th>최종 보고서</th><th>탐구 보고서</th><th>반납</th><th class="m-hide">마지막 저장</th></tr>
+      ${rows || `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;height:auto">해당하는 학생이 없습니다.</td></tr>`}</table></div>
     <p class="small m-hide">종이 보고서를 걷으면 「종이 받음」을 누릅니다. 반납 칸은 누르는 대로 저장됩니다. 줄을 누르면 그 학생이 쓴 것을 보고 고칠 수 있습니다.</p>
     <section class="print-only"><div class="pk">진로 독서 프로젝트</div><h1>${fl}</h1>
       <div class="pd">2학년 ${S.cls.slice(-1)}반 · ${show.length}명 · ${esc(today().replace(/-/g, '. '))}.</div>

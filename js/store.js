@@ -73,6 +73,5 @@ function fixedBook(old, title, author){
 /* 상태 — 미제출 · 제출 · 늦게 제출 (늦은 제출도 받습니다. 표시만 다릅니다) */
 function statusOf(rec, due){
   if(!rec?.submittedAt) return rec?.updatedAt ? { k: 'draft', t: '작성 중' } : { k: 'none', t: '미제출' };
-  const late = due && dateOf(rec.submittedAt) > due;
-  return late ? { k: 'late', t: '늦게 제출' } : { k: 'done', t: '제출' };
+  return { k: 'done', t: '제출' };                        // 늦게 낸 것도 그냥 「제출」 (2026-12-07)
 }
